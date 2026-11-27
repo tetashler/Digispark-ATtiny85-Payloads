@@ -6,8 +6,11 @@ system drive.
 Build footprint: 3932 bytes of flash (48%), 124 bytes of RAM (24%).
 
 Target : Windows 10 / 11 (developed and tested against Windows 11 26H2, build 26300)
+
 Needs : An account **with local admin rights** — the payload answers UAC itself
+
 Hardware : Digispark ATtiny85 clone, flashed as a HID keyboard
+
 Result : Real-time protection off *persistently*; `C:\` excluded from scanning
 
 ---
