@@ -5,10 +5,10 @@ system drive.
 
 Build footprint: 3932 bytes of flash (48%), 124 bytes of RAM (24%).
 
-| Target | Windows 10 / 11 (developed and tested against Windows 11 26H2, build 26300) |
-| Needs | An account **with local admin rights** — the payload answers UAC itself |
-| Hardware | Digispark ATtiny85 clone, flashed as a HID keyboard |
-| Result | Real-time protection off *persistently*; `C:\` excluded from scanning |
+Target : Windows 10 / 11 (developed and tested against Windows 11 26H2, build 26300)
+Needs : An account **with local admin rights** — the payload answers UAC itself
+Hardware : Digispark ATtiny85 clone, flashed as a HID keyboard
+Result : Real-time protection off *persistently*; `C:\` excluded from scanning
 
 ---
 
@@ -153,37 +153,5 @@ Both should read `True`.
   so a standard user will stall at the prompt.
 - **Type-ahead can race the UI.** Delays assume a machine that is already booted
   and reasonably responsive. On a cold boot or a slow VM, give it longer.
-
----
-
-## Why the original script wasn't enough
-
-`disable.md` turns real-time protection off through the Settings UI. That state
-does **not** survive: Defender re-enables itself on its own, often within
-minutes, and always across a reboot. Worse, on a current build the original
-fails outright for two separate reasons.
-
-**1. Tamper Protection.** While Tamper Protection (TP) is on, Defender ignores
-outside attempts to change its configuration. Writing a policy that disables
-real-time protection *looks* like it worked — the registry values land — but
-they are never applied. TP has to be switched off first. That ordering is the
-whole point of this payload.
-
-**2. The path literal trips AMSI.** The original ends with:
-
-```
-Add-MpPreference -ExclusionPath "C:"
-```
-
-Run on a Windows 11 26H2 box, that single line is rejected before it executes:
-
-```
-This script contains malicious content and has been blocked by your antivirus software.
-```
-
-It is the drive-root literal, not the cmdlet, that trips the heuristic —
-`C:` and `C:\` are blocked while `C:\Windows` is fine. The payload sidesteps it
-by building the path at runtime from `$env:SystemDrive`, so the flagged literal
-never appears in the script text.
 
 ---
