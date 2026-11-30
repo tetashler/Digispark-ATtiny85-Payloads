@@ -24,9 +24,7 @@ There is no UAC prompt and no elevation. Nothing here needs admin: `Get-ChildIte
 `Compress-Archive` and `curl.exe` all work from a normal user session, which removes a whole class of
 timing failures.
 
-The obvious version of this payload — copy the pictures to a USB stick, the way the Ducky script does
-it — cannot work here, because there is nowhere to put them. The ATtiny85 has 8 KB of flash and no
-mass storage, so the target machine has to do the packing and the uploading, and the device
+The ATtiny85 has 8 KB of flash and no mass storage, so the target machine has to do the packing and the uploading, and the device
 contributes keystrokes and nothing else.
 
 ### 1. Open a console
@@ -98,7 +96,7 @@ it.
 Replace it before flashing and keep the double quotes. The endpoint must accept a `multipart/form-data`
 POST with the archive in a field named **`file`**.
 
-The companion Flask service in the `telegram-webhook` repo is built for exactly this: it takes the
+The companion Flask service in the `telegram-webhook` folder is built for exactly this: it takes the
 upload on `/<TELEGRAM_BOT_TOKEN>` and forwards it to `sendDocument`. Its route includes the token, so
 the placeholder above has the shape `https://<your-app>.onrender.com/<your-bot-token>`.
 
